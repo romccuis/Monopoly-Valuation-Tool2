@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Damodaran DCF — 24 Stock Valuation Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg-secondary: #f5f5f3; --bg-tertiary: #efede6;
+    --text: #1a1a1a; --text-secondary: #666660; --text-tertiary: #999994;
+    --border: rgba(0,0,0,0.12); --border-med: rgba(0,0,0,0.22);
+    --green: #1D9E75; --green-bg: #E1F5EE; --green-text: #085041;
+    --red: #E24B4A; --red-bg: #FCEBEB; --red-text: #791F1F;
+    --gray-bg: #F1EFE8; --gray-text: #444441;
+    --blue: #378ADD; --blue-bg: #E6F1FB; --blue-text: #0C447C;
+    --radius: 8px; --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --bg-secondary: #2a2a2a; --bg-tertiary: #242424;
+      --text: #f0f0ee; --text-secondary: #aaa9a3; --text-tertiary: #777772;
+      --border: rgba(255,255,255,0.1); --border-med: rgba(255,255,255,0.2);
+      --green: #1D9E75; --green-bg: #04342C; --green-text: #9FE1CB;
+      --red: #E24B4A; --red-bg: #501313; --red-text: #F7C1C1;
+      --gray-bg: #2C2C2A; --gray-text: #D3D1C7;
+      --blue: #378ADD; --blue-bg: #042C53; --blue-text: #B5D4F4;
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg-tertiary); color: var(--text); font-size: 14px; line-height: 1.5; padding: 1.5rem; min-height: 100vh; }
+  .container { max-width: 900px; margin: 0 auto; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 500; }
+  header p { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+  select { font-size: 13px; padding: 7px 12px; border-radius: var(--radius); border: 0.5px solid var(--border-med); background: var(--bg); color: var(--text); cursor: pointer; min-width: 260px; }
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 13px; font-weight: 500; margin-bottom: 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 1rem; }
+  @media (max-width: 600px) { .grid4 { grid-template-columns: repeat(2, 1fr); } }
+  .metric { background: var(--bg-secondary); border-radius: var(--radius); padding: 10px 12px; }
+  .metric .lbl { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; }
+  .metric .val { font-size: 18px; font-weight: 500; }
+  .metric .sub { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .row:last-child { margin-bottom: 0; }
+  .row label { font-size: 12px; color: var(--text-secondary); width: 170px; flex-shrink: 0; }
+  input[type=range] { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--border-med); outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--blue); cursor: pointer; }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--blue); cursor: pointer; border: none; }
+  .rval { font-size: 12px; font-weight: 500; min-width: 44px; text-align: right; color: var(--text); }
+  .chart-wrap { position: relative; width: 100%; height: 180px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; padding: 7px 8px; border-bottom: 0.5px solid var(--border); font-weight: 500; color: var(--text-secondary); font-size: 11px; }
+  td { padding: 7px 8px; border-bottom: 0.5px solid var(--border); color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+  tr.selected { background: var(--bg-secondary); }
+  tr.tbl-row { cursor: pointer; }
+  tr.tbl-row:hover td { background: var(--bg-secondary); }
+  .upside { color: var(--green); font-weight: 500; }
+  .downside { color: var(--red); font-weight: 500; }
+  .tag { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+  .tag-u { background: var(--green-bg); color: var(--green-text); }
+  .tag-d { background: var(--red-bg); color: var(--red-text); }
+  .tag-f { background: var(--gray-bg); color: var(--gray-text); }
+  .note-box { background: var(--blue-bg); border-radius: var(--radius); padding: 8px 12px; font-size: 11px; color: var(--blue-text); margin-bottom: 1rem; line-height: 1.6; }
+  footer { margin-top: 1.5rem; font-size: 11px; color: var(--text-tertiary); text-align: center; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Damodaran DCF — 24 Stock Valuation</h1>
+      <p>Rf 4.18% · ERP 4.23% (Damodaran Jan 2026) · Prices as of Apr 3, 2026</p>
+    </div>
+    <select id="ticker-sel"></select>
+  </header>
+
+  <div class="note-box" id="stock-note"></div>
+
+  <div class="card">
+    <div class="card-title">Valuation assumptions</div>
+    <div class="row"><label>Revenue growth yr 1–5</label><input type="range" id="g1" min="0" max="80" step="1"><span class="rval" id="g1v"></span></div>
+    <div class="row"><label>Revenue growth yr 6–10</label><input type="range" id="g2" min="0" max="50" step="1"><span class="rval" id="g2v"></span></div>
+    <div class="row"><label>Terminal growth rate</label><input type="range" id="gT" min="1" max="5" step="0.5"><span class="rval" id="gTv"></span></div>
+    <div class="row"><label>Target operating margin</label><input type="range" id="marg" min="5" max="65" step="1"><span class="rval" id="margv"></span></div>
+    <div class="row"><label>Sales / capital ratio</label><input type="range" id="sc" min="0.5" max="5" step="0.1"><span class="rval" id="scv"></span></div>
+  </div>
+
+  <div class="grid4" id="metric-cards"></div>
+
+  <div class="card">
+    <div class="card-title">10-year FCFF bridge ($B)</div>
+    <div class="chart-wrap"><canvas id="cf-chart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <div class="card-title" style="margin-bottom:0">All 24 stocks — summary</div>
+      <span style="font-size:11px;color:var(--text-tertiary)">Click any row to switch stock</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th>Ticker</th><th>Name</th><th>Market price</th><th>Intrinsic value</th><th>Upside / downside</th><th>Verdict</th>
+        </tr></thead>
+        <tbody id="summary-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    Damodaran DCF methodology · FCFF model · 10yr explicit period + Gordon Growth terminal value<br>
+    Assumptions are illustrative. Not investment advice. Intrinsic value is highly sensitive to growth and margin inputs.
+  </footer>
+</div>
+
+<script>
+const Rf = 0.0418, ERP = 0.0423, TAX = 0.21;
+
+const stocks = {
+  ADBE: { name:'Adobe', price:243, revenue:25.2, beta:1.45, debt:6, cash:7.5, shares:435, g1:11, g2:9, gT:3, margin:42, sc:1.8, note:'Q1 FY26 rev $6.4B (+12% YoY); AI-first ARR tripled YoY; stock down 43% from ATH at $423. Traditional creative software declining faster than AI gains, but cash flow remains exceptional at $2.96B in Q1 alone. Key risk: Figma and AI-native competitors.' },
+  WDFC: { name:'WD-40 Co', price:175, revenue:0.57, beta:0.7, debt:0.15, cash:0.05, shares:14, g1:7, g2:6, gT:3, margin:22, sc:1.5, note:'Niche consumer/industrial brand with 50+ year pricing power. ~$570M revenue, ultra-stable margins, low beta. Premium to intrinsic value is entirely justified by brand durability and pricing moat. Growth is slow but reliable.' },
+  VRSK: { name:'Verisk Analytics', price:184, revenue:3.15, beta:0.23, debt:3.8, cash:0.4, shares:143, g1:8, g2:7, gT:3, margin:38, sc:1.6, note:'Insurance data monopoly — lowest beta in the list at 0.23. Divested non-insurance businesses; now purely insurance-focused. Revenue ~$3.15B, growing 8-10% organically. ATH was $323 in June 2025; currently near 52-week lows. Exceptionally defensive.' },
+  IDXX: { name:'IDEXX Labs', price:390, revenue:4.1, beta:1.1, debt:1.3, cash:0.35, shares:83, g1:9, g2:8, gT:3, margin:28, sc:1.8, note:'Veterinary diagnostics monopoly with recurring consumables revenue. ~$4.1B revenue. Premium pricing power in pet healthcare — demand is largely inelastic. Long-term compounder but growth has moderated from peak 20%+ to high single digits as COVID pet boom normalizes.' },
+  CPRT: { name:'Copart', price:57, revenue:4.4, beta:1.0, debt:0.05, cash:5.4, shares:960, g1:11, g2:9, gT:3, margin:38, sc:1.8, note:'Vehicle auction platform with near-zero debt and $5.4B cash. Network effects moat — auction liquidity compounds as the platform grows. ~$4.4B revenue. Insurance salvage vehicles increasingly valuable as repair costs rise. One of the cleanest balance sheets in large-cap tech-adjacent companies.' },
+  V:    { name:'Visa', price:301, revenue:36.8, beta:0.95, debt:20, cash:17, shares:2090, g1:11, g2:9, gT:3, margin:67, sc:3.5, note:'Q1 FY26: revenue $10.9B (+15% YoY), net revenue $10.9B. 52-week low near $294. Down 14% YTD. Payments volume $4T (+8%), processed transactions 69B (+9%). CCCA regulatory risk is the bear case. Asset-light model with extraordinary margins — one of the highest-quality businesses ever built.' },
+  META: { name:'Meta Platforms', price:579, revenue:201, beta:1.25, debt:29, cash:78, shares:2540, g1:18, g2:14, gT:3, margin:40, sc:1.2, note:'Q4 2025 rev $59.9B (+24%); FY2025 $201B. 2026 capex guide $115-135B. Down 27% from $796 ATH driven by social media addiction trial loss. AI ad optimization driving ARPU. Ray-Ban smart glasses profitability improving. Strong FCF despite massive capex cycle.' },
+  MA:   { name:'Mastercard', price:497, revenue:28.2, beta:1.05, debt:16, cash:9.5, shares:895, g1:13, g2:10, gT:3, margin:58, sc:3.5, note:'Q4 2025 EPS $4.76 (+12% YoY). 52-week range $466-$602. Down 17% from ATH. Processed 46.5B transactions in Q4. Stablecoin capabilities development underway. Same asset-light model as Visa with slightly higher international exposure and growth premium.' },
+  MSFT: { name:'Microsoft', price:371, revenue:270, beta:0.9, debt:79, cash:71, shares:7430, g1:15, g2:11, gT:3, margin:44, sc:1.2, note:'Q2 FY26: revenue $81.3B (+17%); Azure +39%; Cloud surpassed $50B quarterly for first time. Commercial RPO $625B (+110%). $100B annual capex run rate. Copilot: 15M paid seats out of 450M commercial 365 seats. Lowest-risk AI infrastructure play in the list.' },
+  INTU: { name:'Intuit', price:419, revenue:18.2, beta:1.2, debt:6, cash:4, shares:280, g1:13, g2:10, gT:3, margin:30, sc:2.0, note:'TurboTax + QuickBooks + Credit Karma empire. Revenue ~$18B growing 13%+. Down 49% from $814 ATH. Intuit halted insider sales and accelerated buybacks in March 2026 — bullish management signal. AI integration across all products (Intuit Assist). Enterprise Suite becoming meaningful mid-market revenue driver.' },
+  GOOGL:{ name:'Alphabet', price:291, revenue:350, beta:1.1, debt:24, cash:111, shares:12000, g1:14, g2:10, gT:3, margin:33, sc:1.1, note:'FY2025 annual revenue $350B+ (first time). Q4 Cloud +48% to $17.7B. Cloud backlog $240B (+55% sequentially). 2026 capex $175-185B — most aggressive buildout in tech. DOJ antitrust appeal seeking Search breakup is key binary tail risk not modeled. $111B net cash.' },
+  FICO: { name:'Fair Isaac (FICO)', price:1062, revenue:1.72, beta:1.45, debt:2.3, cash:0.15, shares:23, g1:14, g2:10, gT:3, margin:55, sc:3.0, note:'Credit scoring monopoly — FICO scores used in 90%+ of US lending decisions. Revenue ~$1.72B but extremely capital-light with 55%+ operating margins. Down 55% from $2,382 ATH in Nov 2024. Regulatory risk: CFPB scrutiny of scoring monopoly. Scores segment (B2B) growing 20%+ annually.' },
+  MCO:  { name:"Moody's", price:441, revenue:7.1, beta:1.3, debt:7.5, cash:2.5, shares:179, g1:10, g2:8, gT:3, margin:42, sc:2.5, note:'Credit rating agency + analytics platform (Moody\'s Analytics). Revenue ~$7.1B. Down 18% from $538 ATH. High single-digit revenue growth guided for 2026. AI Token Integration Engine launched — first rating agency to provide analytical data via blockchain. M&A activity recovery in 2026 is upside catalyst.' },
+  SPGI: { name:'S&P Global', price:429, revenue:15.6, beta:1.0, debt:11, cash:3.5, shares:300, g1:9, g2:8, gT:3, margin:46, sc:2.5, note:'Ratings + Market Intelligence + Energy + Mobility + Indices. Revenue ~$15.6B. Q4 2025 EPS $4.30 missed slightly; 2026 EPS guide $19.40-$19.65 below consensus — drove sector-wide selloff. Down 22% from ATH. Planning to spin off Mobility (Carfax) in 2026. 6-8% organic growth guided for FY26.' },
+  ASML: { name:'ASML Holding', price:1249, revenue:35, beta:1.3, debt:4.2, cash:9.1, shares:393, g1:15, g2:12, gT:3, margin:35, sc:1.6, note:'EUV lithography monopoly — no viable competitor exists. €1,135 on Apr 2 2026 (~$1,249 USD). 52-week high ~$1,440 USD. 2025 revenue guidance +15%. Iran war creating helium shortage risk for TSMC/Samsung. Earnings Apr 15 will be closely watched for demand signals. Critical path for all advanced semiconductors.' },
+  AAPL: { name:'Apple', price:253, revenue:391, beta:1.2, debt:97, cash:53, shares:15200, g1:8, g2:7, gT:3, margin:33, sc:1.1, note:'Services mix improving gross margin profile. iPhone China exposure remains headwind — 18% of revenue from Greater China. AI Siri reboot ("Ask Siri") coming. 52-week low $169 in April 2025. Ray-Ban competing with Vision Pro for wearables mindshare. Most reliable FCF generator in the list.' },
+  BKNG: { name:'Booking Holdings', price:168, revenue:23.7, beta:1.3, debt:15, cash:17, shares:38, g1:10, g2:8, gT:3, margin:32, sc:2.0, note:'25-for-1 stock split effective Apr 2, 2026. Pre-split price was ~$4,210. Revenue ~$23.7B, growing 14-16%. Q4 2025 +16% YoY revenue growth. ATH was ~$5,782 pre-split. Booking.com + Priceline + Agoda. Strong Asia demand. Iran war creating near-term travel uncertainty. AI-powered trip planning integration underway.' },
+  TXN:  { name:'Texas Instruments', price:194, revenue:17.5, beta:1.0, debt:13, cash:9, shares:910, g1:10, g2:8, gT:3, margin:38, sc:1.5, note:'World\'s largest analog chip maker. Revenue ~$17.5B guided to recover with industrial/auto cycle. $7.5B acquisition of Silicon Labs announced to expand wireless connectivity. 22 consecutive years of dividend increases; 3% yield. Capex reduced to $2-3B for 2026 vs prior guidance. China exposure ~20% of revenue.' },
+  SHOP: { name:'Shopify', price:112, revenue:11.6, beta:1.55, debt:1.2, cash:5.8, shares:1275, g1:22, g2:15, gT:3, margin:22, sc:1.8, note:'2025 revenue $11.6B (+30%); FCF margin 17%. GMV $378B. $2B buyback announced. Sharply pulled back in 2026 despite strong fundamentals. AI-powered commerce tools gaining adoption. Expanding into B2B. One of the cleanest high-growth stories in the list at current prices.' },
+  PLTR: { name:'Palantir', price:147, revenue:4.47, beta:1.9, debt:0, cash:5.2, shares:2140, g1:45, g2:25, gT:3, margin:32, sc:1.8, note:'2025 revenue $4.47B (+56%). 2026 guidance $7.2B. Maven AI designated Pentagon program-of-record. Golden Dome missile defense contract. Bain expanded partnership. 12-month analyst average target $195. Extreme premium valuation — model is highly sensitive to assumptions. AIP (AI Platform) commercial traction accelerating.' },
+  SNOW: { name:'Snowflake', price:153, revenue:4.44, beta:1.65, debt:2.3, cash:3.9, shares:336, g1:28, g2:20, gT:3, margin:18, sc:1.4, note:'FY26 revenue $4.44B (+29%); RPO $9.77B (+42%). FY27 guidance reaffirmed. New CRO appointed March 31. AI/Cortex workloads driving demand. 52-week range $120-$281 — near lower end. Databricks competition intensifying. Q4 record $400M contract signed.' },
+  CRWD: { name:'CrowdStrike', price:386, revenue:4.81, beta:1.6, debt:2.9, cash:5.2, shares:242, g1:22, g2:15, gT:3, margin:28, sc:1.5, note:'FY26 revenue $4.81B (+22%). Falcon Flex model gaining enterprise adoption. HCLTech expanded partnership. 52-week high near $455. Down 21% over 6 months. Recovering from July 2024 outage — NRR and net new ARR trending back to peak levels. $500 analyst price target from some houses.' },
+  NVDA: { name:'NVIDIA', price:177, revenue:216, beta:1.75, debt:8.5, cash:63, shares:24400, g1:28, g2:16, gT:3, margin:52, sc:2.2, note:'FY26 revenue $216B (+65% YoY). Blackwell GPU ramp — $500B combined compute/networking over 2025-2026. $2B investment in Marvell announced Mar 31. Iran war creating supply chain risk for semiconductor sector. Next earnings May 20. Demand exceeds supply; China H200 approval still pending. Down from $190 ATH.' }
+};
+
+let currentTicker = 'NVDA';
+let cfChart = null;
+
+function wacc(s) {
+  const equity = s.price * s.shares;
+  const totalCap = equity + s.debt;
+  const ke = Rf + s.beta * ERP;
+  const kd = 0.045 * (1 - TAX);
+  return (ke * equity + kd * s.debt) / totalCap;
+}
+
+function dcf(s, g1, g2, gT, margin, sc) {
+  const w = wacc(s);
+  let rev = s.revenue, pv = 0;
+  const fcfArr = [];
+  for (let t = 1; t <= 10; t++) {
+    const gr = t <= 5 ? g1/100 : g2/100;
+    rev = rev * (1 + gr);
+    const nopat = rev * (margin/100) * (1 - TAX);
+    const reinvest = (rev * gr) / sc;
+    const fcff = nopat - reinvest;
+    pv += fcff / Math.pow(1 + w, t);
+    fcfArr.push(Math.round(fcff * 10) / 10);
+  }
+  const termRev = rev * (1 + gT/100);
+  const termFCFF = termRev * (margin/100) * (1 - TAX) - (termRev * gT/100) / sc;
+  const termVal = termFCFF / (w - gT/100);
+  const pvTerm = termVal / Math.pow(1 + w, 10);
+  const firmVal = pv + pvTerm;
+  const equityVal = firmVal - s.debt + s.cash;
+  const iv = equityVal / s.shares * 1000;
+  return { iv, pv, pvTerm, fcfArr, w, firmVal };
+}
+
+function pct(n) { return (n >= 0 ? '+' : '') + (n*100).toFixed(1) + '%'; }
+function fmt$(n) { return '$' + (n >= 1000 ? n.toLocaleString() : n.toFixed(2)); }
+
+function render() {
+  const s = stocks[currentTicker];
+  const g1 = +document.getElementById('g1').value;
+  const g2 = +document.getElementById('g2').value;
+  const gT = +document.getElementById('gT').value;
+  const margin = +document.getElementById('marg').value;
+  const sc = +document.getElementById('sc').value;
+
+  document.getElementById('g1v').textContent = g1 + '%';
+  document.getElementById('g2v').textContent = g2 + '%';
+  document.getElementById('gTv').textContent = gT + '%';
+  document.getElementById('margv').textContent = margin + '%';
+  document.getElementById('scv').textContent = sc.toFixed(1) + 'x';
+  document.getElementById('stock-note').textContent = s.note;
+
+  const res = dcf(s, g1, g2, gT, margin, sc);
+  const up = (res.iv - s.price) / s.price;
+
+  document.getElementById('metric-cards').innerHTML = `
+    <div class="metric"><div class="lbl">Market price</div><div class="val">${fmt$(s.price)}</div><div class="sub">Apr 3, 2026</div></div>
+    <div class="metric"><div class="lbl">Intrinsic value</div><div class="val">${fmt$(res.iv)}</div><div class="sub">Damodaran DCF</div></div>
+    <div class="metric"><div class="lbl">Upside / downside</div><div class="val ${up >= 0 ? 'upside' : 'downside'}">${pct(up)}</div><div class="sub">WACC ${(res.w*100).toFixed(2)}% · β ${s.beta}</div></div>
+    <div class="metric"><div class="lbl">Terminal % of firm</div><div class="val">${(res.pvTerm/res.firmVal*100).toFixed(0)}%</div><div class="sub">High = more sensitive</div></div>
+  `;
+
+  if (cfChart) { cfChart.destroy(); cfChart = null; }
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  cfChart = new Chart(document.getElementById('cf-chart'), {
+    type: 'bar',
+    data: {
+      labels: ['Y1','Y2','Y3','Y4','Y5','Y6','Y7','Y8','Y9','Y10'],
+      datasets: [{ data: res.fcfArr, backgroundColor: res.fcfArr.map(v => v >= 0 ? '#1D9E75' : '#E24B4A'), borderRadius: 3 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => '$' + ctx.parsed.y.toFixed(1) + 'B' } } },
+      scales: {
+        x: { ticks: { color: '#888780', font: { size: 11 } }, grid: { display: false } },
+        y: { ticks: { color: '#888780', font: { size: 11 }, callback: v => '$' + v.toFixed(0) + 'B' }, grid: { color: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)' } }
+      }
+    }
+  });
+
+  renderSummary(g1, g2, gT, margin, sc);
+}
+
+function renderSummary(g1, g2, gT, margin, sc) {
+  const tbody = document.getElementById('summary-body');
+  tbody.innerHTML = '';
+  Object.entries(stocks).forEach(([ticker, s]) => {
+    const isSel = ticker === currentTicker;
+    const sg1 = isSel ? g1 : s.g1, sg2 = isSel ? g2 : s.g2;
+    const sgT = isSel ? gT : s.gT, sm = isSel ? margin : s.margin, ssc = isSel ? sc : s.sc;
+    const res = dcf(s, sg1, sg2, sgT, sm, ssc);
+    const up = (res.iv - s.price) / s.price;
+    const tag = up >= 0.1 ? '<span class="tag tag-u">undervalued</span>'
+               : up <= -0.1 ? '<span class="tag tag-d">overvalued</span>'
+               : '<span class="tag tag-f">fair value</span>';
+    const tr = document.createElement('tr');
+    tr.className = 'tbl-row' + (isSel ? ' selected' : '');
+    tr.innerHTML = `
+      <td style="font-weight:${isSel?'500':'400'}">${ticker}</td>
+      <td style="color:var(--text-secondary)">${s.name}</td>
+      <td>${fmt$(s.price)}</td>
+      <td>${fmt$(res.iv)}</td>
+      <td class="${up >= 0 ? 'upside' : 'downside'}">${pct(up)}</td>
+      <td>${tag}</td>
+    `;
+    tr.onclick = () => { currentTicker = ticker; document.getElementById('ticker-sel').value = ticker; loadStock(); };
+    tbody.appendChild(tr);
+  });
+}
+
+function loadStock() {
+  const s = stocks[currentTicker];
+  document.getElementById('g1').value = s.g1;
+  document.getElementById('g2').value = s.g2;
+  document.getElementById('gT').value = s.gT;
+  document.getElementById('marg').value = s.margin;
+  document.getElementById('sc').value = s.sc;
+  render();
+}
+
+// build dropdown
+const sel = document.getElementById('ticker-sel');
+Object.entries(stocks).forEach(([k, v]) => {
+  const opt = document.createElement('option');
+  opt.value = k;
+  opt.textContent = k + ' — ' + v.name + ' ($' + v.price.toLocaleString() + ')';
+  sel.appendChild(opt);
+});
+sel.value = currentTicker;
+sel.addEventListener('change', () => { currentTicker = sel.value; loadStock(); });
+['g1','g2','gT','marg','sc'].forEach(id => document.getElementById(id).addEventListener('input', render));
+
+loadStock();
+</script>
+</body>
+</html>
